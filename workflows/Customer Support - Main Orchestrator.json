@@ -1,0 +1,844 @@
+{
+  "name": "Customer Support - Main Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -480,
+        320
+      ],
+      "id": "23eff64e-5f0e-48cf-9102-ba622acf5596",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 10,
+        "filters": {
+          "q": "is:unread in:inbox newer_than:1d -(category:promotions OR category:social OR category:updates OR category:forums) -(from:noreply OR from:no-reply OR from:notifications OR from:donotreply OR from:automated) -(subject:newsletter OR subject:digest OR subject:subscription)"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        320
+      ],
+      "id": "6a716bd6-ecff-402e-b797-53fae6586e8a",
+      "name": "Get many messages",
+      "webhookId": "ffe8cd0a-3c03-4b7c-80fb-7ceca9058f69",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2daideQeFEatCxy3",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bbc96692-a58f-4a87-b171-2a09a53d3ff6",
+              "name": "session_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "64c56316-2b3d-4202-a782-d89a4fe35572",
+              "name": "=email_from",
+              "value": "={{ ($json.From.match(/<([^>]+)>/)[1]).toLowerCase() || $json.From.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "eab00515-7f89-4226-83ad-a0c3d088bfe3",
+              "name": "email_subject",
+              "value": "={{ $json.Subject || '(no subject)' }}",
+              "type": "string"
+            },
+            {
+              "id": "1050653f-eb1a-45ec-9710-10b681b2efd3",
+              "name": "email_body",
+              "value": "={{ $json.text || $json.snippet || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "5fbbcac0-d702-4358-ae97-8fd788fbfcb9",
+              "name": "email_message_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "68569519-0b92-4617-9abb-156e002ad961",
+              "name": "email_thread_id",
+              "value": "={{ $json.threadId || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "1c5c1c06-b822-48cd-931d-e0d575bedebd",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "416acc2f-eeff-43c2-b337-c5436323d2ff",
+              "name": "status",
+              "value": "received",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        304
+      ],
+      "id": "6cfd7a1b-9873-4a5b-87ad-79bc01ea1280",
+      "name": "Init Context",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=📧 *New support email received*\n*From:* {{ $json.email_from }}\n*Subject:* {{ $json.email_subject }}\n*Session:* `{{ $json.session_id }}`\n_Classifying..._",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "9b4e273e-4b4c-4e56-88ec-dc5d69acbb56",
+      "name": "Notify Received",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        544,
+        448
+      ],
+      "webhookId": "60c2640e-1407-43b6-9bd7-9540629c70b7",
+      "credentials": {
+        "telegramApi": {
+          "id": "7ZCPyagVruYghpj2",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-confidence",
+              "leftValue": "={{ ($json.confidence) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0.8
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "orch-check-confidence",
+      "name": "Confidence Checker",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ *Low Confidence Escalation Alert*\n━━━━━━━━━━━━━━━━━━━━━━━━\n🆔 *Session*: `{{ $json.session_id }}`\n👤 *Customer*: {{ $json.email_from }}\n📌 *Subject*: {{ $json.email_subject }}\n🏷️ *Category*: {{ $json.category }}\n🎯 *Confidence*: {{ $json.confidence }} (Low)\n⚡ *Urgency*: {{ $json.urgency }}\n\n🚨 *Action Required*: AI classification confidence is below threshold (0.80). Manual triage required.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "orch-alert-telegram-low",
+      "name": "Low Confidence Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1296,
+        256
+      ],
+      "webhookId": "60c2640e-1407-43b6-9bd7-9540629c70b7",
+      "credentials": {
+        "telegramApi": {
+          "id": "7ZCPyagVruYghpj2",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AUDIT_LOG_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Support Audit Log",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_AUDIT_LOG_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Session ID": "={{ $('Init Context').item.json.session_id }}",
+            "Email From": "={{ $('Init Context').item.json.email_from }}",
+            "Email Subject": "={{ $('Init Context').item.json.email_subject }}",
+            "Category": "={{ $('Classifier Agent').item.json.cateogry }}",
+            "Confidence": "={{ $('Classifier Agent').item.json.confidence }}",
+            "Urgency": "={{ $('Classifier Agent').item.json.urgency }}",
+            "Draft Reply": "={{ $('Classifier Agent').item.json.draft_reply }}",
+            "Approved At": "={{ $now.toISO() }}",
+            "Final Reply": "={{ $json.result.text }}",
+            "Status": "escalated_low_confidence"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Session ID",
+              "displayName": "Session ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email From",
+              "displayName": "Email From",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical",
+                  "value": "technical"
+                },
+                {
+                  "name": "general",
+                  "value": "general"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Reply",
+              "displayName": "Final Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "received",
+                  "value": "received"
+                },
+                {
+                  "name": "sent",
+                  "value": "sent"
+                },
+                {
+                  "name": "rejected",
+                  "value": "rejected"
+                },
+                {
+                  "name": "escalated_low_confidence",
+                  "value": "escalated_low_confidence"
+                },
+                {
+                  "name": "send_failed",
+                  "value": "send_failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "orch-log-escalated-airtable",
+      "name": "Log Low Confidence",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        256
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/build-reply",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "1f371436-b0b8-4a51-aa03-85287b423a39",
+      "name": "Reply Builder Agent"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/hitl",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1808,
+        -16
+      ],
+      "id": "8abc27fc-3a9c-4f3f-a922-a8574b7bd681",
+      "name": "HITL Agent"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/classify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        544,
+        144
+      ],
+      "id": "f7e75e87-b3c2-44a6-a0c1-204561923515",
+      "name": "Classifier Agent"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f7be2604-40a8-45b3-beb2-d5468db2e94c",
+              "leftValue": "={{ $input.all().length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -16,
+        320
+      ],
+      "id": "2f1e5b27-76ab-4473-8661-5a31763e0b4f",
+      "name": "Emails Found?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a9e519a8-ecf9-4277-99fb-3e7bf2c0ee36",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "f8d5caae-6eb5-4c3e-8928-d0d1a6aad6a3",
+              "leftValue": "={{ $json.category }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        768,
+        144
+      ],
+      "id": "f11ab8dc-d967-4d76-91d4-70d52db376ad",
+      "name": "Classifier Success"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a9e519a8-ecf9-4277-99fb-3e7bf2c0ee36",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1536,
+        0
+      ],
+      "id": "507cccda-ecff-4c6c-8d3e-60519088cb44",
+      "name": "Reply Builder Success?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a9e519a8-ecf9-4277-99fb-3e7bf2c0ee36",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2032,
+        -16
+      ],
+      "id": "34354576-5a1e-428a-9a18-2aaa6adfc661",
+      "name": "HITL Success?"
+    },
+    {
+      "parameters": {
+        "content": "## 🎯  Customer Support Multi-Agent Orchestrator\n\n**Pattern:** Execute Workflow (internal, synchronous)\n\nCalls each agent via n8n's native `executeWorkflow` node.\nNo HTTP overhead — agents run in same process.\n\n• **Classifier Agent** — Gemini 3.1 flash lite classification\n• **Build Reply Agent** — Airtable + Supabase RAG + draft\n• **HITL Agent** — Telegram approval → Wait → send",
+        "height": 552,
+        "width": 504
+      },
+      "id": "63476d30-c708-46be-8666-10b23d042f6a",
+      "name": "🎯 Orchestrator",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -544,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Low Confidence Path\nConfidence < 80% → escalate to Slack + log",
+        "height": 296,
+        "width": 616,
+        "color": 3
+      },
+      "id": "5aa9ed07-bdcf-4dd7-8975-0e82bda1856a",
+      "name": "⚠️ Low Confidence",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        176
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Emails Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init Context": {
+      "main": [
+        [
+          {
+            "node": "Notify Received",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Classifier Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confidence Checker": {
+      "main": [
+        [
+          {
+            "node": "Reply Builder Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Low Confidence Alert",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Low Confidence Alert": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Log Low Confidence",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Reply Builder Agent": {
+      "main": [
+        [
+          {
+            "node": "Reply Builder Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier Agent": {
+      "main": [
+        [
+          {
+            "node": "Classifier Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emails Found?": {
+      "main": [
+        [
+          {
+            "node": "Init Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier Success": {
+      "main": [
+        [
+          {
+            "node": "Confidence Checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Builder Success?": {
+      "main": [
+        [
+          {
+            "node": "HITL Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HITL Agent": {
+      "main": [
+        [
+          {
+            "node": "HITL Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "availableInMCP": true
+  },
+  "versionId": "ddad89d2-9be3-422e-a4e2-cd08db609e99",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "pmDPdmvrtfGguGVW",
+  "tags": []
+}

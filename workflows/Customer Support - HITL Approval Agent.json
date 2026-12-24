@@ -1,0 +1,1315 @@
+{
+  "name": "Customer Support - HITL Approval Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hitl",
+        "options": {
+          "allowedOrigins": "*",
+          "responseData": "firstEntryJson"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        304
+      ],
+      "id": "2d1cb184-b5ed-430e-8c56-7a509d2cc0f9",
+      "name": "Webhook - HITL",
+      "webhookId": "36246472-cad0-4d99-81ac-941c64d112c9"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -16,
+        304
+      ],
+      "id": "c5e5b70e-141b-45ce-a86f-9c84254c4c4b",
+      "name": "Draft Context",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=*Support Reply — Approval Required*  \n*Session:* `{{ $json.session_id }}` \n*From:* {{ $json.email_from }} \n*Subject:* {{ $json.email_subject }} \n*Category:* {{ $json.category }} | *Urgency:* {{ $json.urgency }} | *Tier:* {{ $json.customer_tier }}  \n\n*Draft Reply:*\n```{{ ($json.draft_reply || 'No draft').substring(0,600) }}```  \n✅ Approve: {{ $resumeWebhookUrl }}?approved=true\n❌ Reject: {{ $resumeWebhookUrl }}?approved=false",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Approve",
+                    "additionalFields": {
+                      "url": "={{$execution.resumeUrl}}&approved=true"
+                    }
+                  },
+                  {
+                    "text": "❌ Reject",
+                    "additionalFields": {
+                      "url": "={{$execution.resumeUrl}}&approved=false"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        304
+      ],
+      "id": "63e2d7dc-3980-4455-9f50-a586c07fae5d",
+      "name": "Send Approval",
+      "webhookId": "a13cb2a0-b062-49ef-b38f-dc3e52fe327c",
+      "credentials": {
+        "telegramApi": {
+          "id": "7ZCPyagVruYghpj2",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "limitWaitTime": true,
+        "resumeAmount": 2,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        304
+      ],
+      "id": "8088b436-7f93-4aa9-acfa-794d75300d1e",
+      "name": "Wait for Approval",
+      "webhookId": "978e2091-8598-4f0d-bb26-e85bbe83c90b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ad80c582-0513-49b7-b7f6-036d470aa8f0",
+              "leftValue": "={{ $json.query.approved }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        944,
+        288
+      ],
+      "id": "7ab0e92c-d797-4494-ac70-3a5ff4a259d3",
+      "name": "Approval Decision"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=❌ *Reply Rejected*\nSession: `{{ $('Draft Context').item.json.session_id }}`\nFrom: {{ $('Draft Context').item.json.email_from }}\nPlease handle manually.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1232,
+        400
+      ],
+      "id": "833607c0-cd9a-48ae-a746-a7ea6c5c1529",
+      "name": "Rejection Notify",
+      "webhookId": "3fc16470-4fd4-4654-8fd2-3fbf822786d6",
+      "credentials": {
+        "telegramApi": {
+          "id": "7ZCPyagVruYghpj2",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AUDIT_LOG_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Support Audit Log",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_AUDIT_LOG_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Session ID": "={{ $('Draft Context').item.json.session_id }}",
+            "Email From": "={{ $('Draft Context').item.json.email_from }}",
+            "Email Subject": "={{ $('Draft Context').item.json.email_subject }}",
+            "Category": "={{ $('Draft Context').item.json.category }}",
+            "Urgency": "={{ $('Draft Context').item.json.urgency }}",
+            "Confidence": "={{ $('Draft Context').item.json.confidence || 0 }}",
+            "Draft Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Approved At": "={{ $now.toISO() }}",
+            "Final Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Status": "sent"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Session ID",
+              "displayName": "Session ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email From",
+              "displayName": "Email From",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical",
+                  "value": "technical"
+                },
+                {
+                  "name": "general",
+                  "value": "general"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Reply",
+              "displayName": "Final Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "received",
+                  "value": "received"
+                },
+                {
+                  "name": "sent",
+                  "value": "sent"
+                },
+                {
+                  "name": "rejected",
+                  "value": "rejected"
+                },
+                {
+                  "name": "escalated_low_confidence",
+                  "value": "escalated_low_confidence"
+                },
+                {
+                  "name": "send_failed",
+                  "value": "send_failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1744,
+        96
+      ],
+      "id": "1e44dd13-2e24-4c2b-8a00-51c99f14fc4c",
+      "name": "Log Sent to DB",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AUDIT_LOG_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Support Audit Log",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_AUDIT_LOG_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Session ID": "={{ $('Draft Context').item.json.session_id }}",
+            "Email From": "={{ $('Draft Context').item.json.email_from }}",
+            "Email Subject": "={{ $('Draft Context').item.json.email_subject }}",
+            "Category": "={{ $('Draft Context').item.json.category }}",
+            "Urgency": "={{ $('Draft Context').item.json.urgency }}",
+            "Confidence": "={{ $('Draft Context').item.json.confidence || 0 }}",
+            "Draft Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Approved At": "={{ $now.toISO() }}",
+            "Final Reply": "={{ $json.result.text }}",
+            "Status": "rejected"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Session ID",
+              "displayName": "Session ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email From",
+              "displayName": "Email From",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical",
+                  "value": "technical"
+                },
+                {
+                  "name": "general",
+                  "value": "general"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Reply",
+              "displayName": "Final Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "received",
+                  "value": "received"
+                },
+                {
+                  "name": "sent",
+                  "value": "sent"
+                },
+                {
+                  "name": "rejected",
+                  "value": "rejected"
+                },
+                {
+                  "name": "escalated_low_confidence",
+                  "value": "escalated_low_confidence"
+                },
+                {
+                  "name": "send_failed",
+                  "value": "send_failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1488,
+        400
+      ],
+      "id": "e575f75b-e279-479a-8794-83772ebf5bf8",
+      "name": "Log Rejected to DB",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b997254c-ee1c-47c9-bb3e-a593498debde",
+              "leftValue": "={{ $json.query }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        304
+      ],
+      "id": "4e53daf7-c209-49cc-84ea-af45319d76ad",
+      "name": "If TimedOut"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=❌ *Reply Auto-rejected due to timeout*\nSession: `{{ $('Draft Context').item.json.session_id }}`\nFrom: {{ $('Draft Context').item.json.email_from }}\nPlease handle manually.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        608
+      ],
+      "id": "014edd22-6879-4ae3-a252-0b24cf0f0504",
+      "name": "Auto Rejection Notify",
+      "webhookId": "3fc16470-4fd4-4654-8fd2-3fbf822786d6",
+      "credentials": {
+        "telegramApi": {
+          "id": "7ZCPyagVruYghpj2",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AUDIT_LOG_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Support Audit Log",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_AUDIT_LOG_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Session ID": "={{ $('Draft Context').item.json.session_id }}",
+            "Email From": "={{ $('Draft Context').item.json.email_from }}",
+            "Email Subject": "={{ $('Draft Context').item.json.email_subject }}",
+            "Category": "={{ $('Draft Context').item.json.category }}",
+            "Urgency": "={{ $('Draft Context').item.json.urgency }}",
+            "Confidence": "={{ $('Draft Context').item.json.confidence || 0 }}",
+            "Draft Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Approved At": "={{ $now.toISO() }}",
+            "Status": "rejected",
+            "Final Reply": "Auto-rejected due to timeout for approval"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Session ID",
+              "displayName": "Session ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email From",
+              "displayName": "Email From",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical",
+                  "value": "technical"
+                },
+                {
+                  "name": "general",
+                  "value": "general"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Reply",
+              "displayName": "Final Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "received",
+                  "value": "received"
+                },
+                {
+                  "name": "sent",
+                  "value": "sent"
+                },
+                {
+                  "name": "rejected",
+                  "value": "rejected"
+                },
+                {
+                  "name": "escalated_low_confidence",
+                  "value": "escalated_low_confidence"
+                },
+                {
+                  "name": "send_failed",
+                  "value": "send_failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        608
+      ],
+      "id": "9b1c04cc-eb51-457f-ac26-5bdb6a183ba0",
+      "name": "Log Auto Rejected to DB",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Draft Context').item.json.email_from }}",
+        "subject": "=Re: {{ $('Draft Context').item.json.email_subject }}",
+        "message": "={{ $('Draft Context').item.json.draft_reply }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        208
+      ],
+      "id": "1cccce5d-0947-47ee-b5e5-fd4a7089c738",
+      "name": "Send Reply",
+      "webhookId": "15dbc8e1-070a-4adb-9924-449ab7c3ee62",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2daideQeFEatCxy3",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ef0ff53f-cd3f-4936-89bb-13b1b59f213b",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1456,
+        208
+      ],
+      "id": "e2f58646-c620-4b88-ab75-941a29a1d528",
+      "name": "Email Sent?",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AUDIT_LOG_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Support Audit Log",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_AUDIT_LOG_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Session ID": "={{ $('Draft Context').item.json.session_id }}",
+            "Email From": "={{ $('Draft Context').item.json.email_from }}",
+            "Email Subject": "={{ $('Draft Context').item.json.email_subject }}",
+            "Category": "={{ $('Draft Context').item.json.category }}",
+            "Urgency": "={{ $('Draft Context').item.json.urgency }}",
+            "Confidence": "={{ $('Draft Context').item.json.confidence || 0 }}",
+            "Draft Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Approved At": "={{ $now.toISO() }}",
+            "Final Reply": "={{ $('Draft Context').item.json.draft_reply }}",
+            "Status": "send_failed"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Session ID",
+              "displayName": "Session ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email From",
+              "displayName": "Email From",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical",
+                  "value": "technical"
+                },
+                {
+                  "name": "general",
+                  "value": "general"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Reply",
+              "displayName": "Final Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "received",
+                  "value": "received"
+                },
+                {
+                  "name": "sent",
+                  "value": "sent"
+                },
+                {
+                  "name": "rejected",
+                  "value": "rejected"
+                },
+                {
+                  "name": "escalated_low_confidence",
+                  "value": "escalated_low_confidence"
+                },
+                {
+                  "name": "send_failed",
+                  "value": "send_failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1744,
+        304
+      ],
+      "id": "543ad472-7683-49e5-ae92-688467cf8458",
+      "name": "Log Email Failed to DB1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ✅ Customer Support — HITL Approval Agent\n\n**Pattern:** Webhook trigger, `responseMode: onReceived`\n**Path:** `POST /webhook/hitl`\n\nResponds **202 immediately** — main orchestrator doesn't wait.\nRuns independently: Telegram → Human Wait → Gmail/Airtable.\n\nApprove: click link in Telegram\nReject: click link in Telegram\n",
+        "height": 416,
+        "width": 588,
+        "color": 5
+      },
+      "id": "d12d4dfb-3085-484c-94d3-97dd6cb1eb33",
+      "name": "✅ V2 — HITL Webhook",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - HITL": {
+      "main": [
+        [
+          {
+            "node": "Draft Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Context": {
+      "main": [
+        [
+          {
+            "node": "Send Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Approval": {
+      "main": [
+        [
+          {
+            "node": "If TimedOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Decision": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejection Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejection Notify": {
+      "main": [
+        [
+          {
+            "node": "Log Rejected to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If TimedOut": {
+      "main": [
+        [
+          {
+            "node": "Approval Decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Auto Rejection Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto Rejection Notify": {
+      "main": [
+        [
+          {
+            "node": "Log Auto Rejected to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Email Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Sent?": {
+      "main": [
+        [
+          {
+            "node": "Log Sent to DB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Email Failed to DB1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "availableInMCP": true
+  },
+  "versionId": "02c38741-d21c-474e-96ad-8dcd7e35da65",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "FdG595Hhdt587NFA",
+  "tags": []
+}

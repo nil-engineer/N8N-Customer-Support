@@ -1,0 +1,383 @@
+{
+  "name": "Customer Support - Reply Builder",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "build-reply",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        304
+      ],
+      "id": "5010117e-9f69-4b4b-86c6-32a6a4fe3301",
+      "name": "Webhook - Build Reply",
+      "webhookId": "22856ac2-5cc1-4388-bc6b-34e65b34d2f8"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "list",
+          "cachedResultName": "AI Customer Support System",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_CUSTOMERS_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Customers",
+          "cachedResultUrl": "https://airtable.com/YOUR_AIRTABLE_BASE_ID/YOUR_CUSTOMERS_TABLE_ID"
+        },
+        "filterByFormula": "={Email} = \"{{ $json.json.email_from }}\"",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "id": "rb-airtable-customer",
+      "name": "Customer DB Lookup",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        288,
+        304
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "ogPOfMe4GW3ZLiYJ",
+          "name": "Airtable Personal Access Token account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "16a76db6-693e-47a8-b139-9db8379450f8",
+              "name": "json",
+              "value": "={{ $json.body }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        32,
+        304
+      ],
+      "id": "684b96bc-cf00-4c77-9615-df497b5df5ac",
+      "name": "Classified Context",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { ...$('Classified Context').item.json.json,\ncustomer_name: $json.fields.Name || 'Unknown',\ncustomer_tier: $json.fields.Tier || 'free',\ncustomer_status: $json.fields['Account Status'] || 'inactive',\ncustomer_notes: $json.fields.Notes || 'No customer history is available',\ncustomer_found: !!$json.id,\ncustomer_email: $json.Email || $('Classified Context').item.json.json.email_from\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        512,
+        304
+      ],
+      "id": "3ef18cdb-2e53-477d-80bc-054c3180f2cf",
+      "name": "Add Customer to Context"
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "tableName": {
+          "__rl": true,
+          "value": "knowledge_base",
+          "mode": "list",
+          "cachedResultName": "knowledge_base"
+        },
+        "prompt": "={{ $json.email_subject + ' ' + ($json.email_body ? $json.email_body.substring(0, 500):'') }}",
+        "topK": 3,
+        "options": {
+          "queryName": "match_documents",
+          "metadata": {
+            "metadataValues": []
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        304
+      ],
+      "id": "23960250-9288-46e6-99b7-6b7f9111c4d4",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "2AXUhltrFXFrXSdU",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        736,
+        528
+      ],
+      "id": "c7be1d8a-2757-4a38-86ee-ded5354e2189",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7r8fN8V0n6cnT7ri",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        512
+      ],
+      "id": "6491aba4-0a61-46b3-89f4-1eda169ed2a1",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7r8fN8V0n6cnT7ri",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{\n  {\n    ...$('Add Customer to Context').item.json,\n    rag_articles: ($input.all() || []).map(item => ({\n      content: item.json.document.pageContent || '',\n      score: item.json.document.score || 0,\n      metadata: item.json.document.metadata || {}\n    })),\n    rag_summary: ($input.all() || [])\n      .slice(0, 3)\n      .map(item => item.json.document.pageContent || '')\n      .filter(text => text.trim().length > 0)\n      .map(text => text.substring(0, 400))\n      .join('\\n\\n---\\n\\n')  || 'No relevant knowledge base articles found.',\n    rag_count: ($input.all() || []).length\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1104,
+        304
+      ],
+      "id": "75f44dd2-99f2-449b-90ff-70dbdaf78ec5",
+      "name": "Add RAG to Context",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ \n  (function() {\n    try {\n      const parsed = JSON.parse($json.output);\n      return { \n        ...$('Add RAG to Context').item.json, \n        draft_reply: parsed.draft_reply || 'Error: No draft generated',\n        parse_error: false,\n      };\n    } catch(error) {\n      return {\n        ...$('Add RAG to Context').item.json,\n        draft_reply: 'Error: AI failed to generate valid response. Raw output: ' + ($json.output || '').substring(0, 500),\n        parse_error: true,\n        error_message: error.message\n      };\n    }\n  }) ()\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1696,
+        304
+      ],
+      "id": "06789b00-38e3-44c2-9ba4-d4883898a0d8",
+      "name": "Build Reply Output",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1920,
+        304
+      ],
+      "id": "bebec344-2ecc-473a-a805-ebcc1811dc2b",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional customer support agent. Draft a helpful, empathetic email reply.\n\nCUSTOMER INFORMATION:\n- Name: {{ $json.customer_name }}\n- Tier: {{ $json.customer_tier }}\n- Status: {{ $json.customer_status }}\n- Email: {{ $json.email_from }}\n\nINCOMING EMAIL:\nSubject: {{ $json.email_subject }}\n\n{{ $json.email_body }}\n\nRELEVANT KNOWLEDGE BASE ARTICLES:\n{{ $json.rag_summary || 'No relevant articles found' }}\n\nINSTRUCTIONS:\n1. Address the customer by name\n2. Reference their tier level if relevant\n3. Use the knowledge base information to provide accurate answers\n4. Be empathetic and professional\n5. Include next steps or call-to-action\n\nReturn ONLY valid JSON in this exact format (no markdown, no backticks):\n{\"draft_reply\": \"your complete email text here including subject line\"}",
+        "options": {
+          "systemMessage": "Expert support agent. Return JSON only."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1328,
+        304
+      ],
+      "id": "904955cc-5bd4-4b62-8bf5-33890db74674",
+      "name": "Build Reply Agent",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 📝 Build Reply Agent\n\n**Pattern:** Webhook trigger (HTTP POST)\n**Path:** `POST /webhook/build-reply`\n\nReceives classified context, enriches with Airtable\ncustomer data + Supabase RAG, drafts reply via Gemini 3.1 flash lite.\nResponds synchronously with full context + draft_reply.",
+        "height": 460,
+        "width": 636,
+        "color": 4
+      },
+      "id": "f5fa1258-8e3c-4e73-8c04-23425a5c5c36",
+      "name": "📝 V2 — Build Reply Webhook",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        64
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Build Reply": {
+      "main": [
+        [
+          {
+            "node": "Classified Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer DB Lookup": {
+      "main": [
+        [
+          {
+            "node": "Add Customer to Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classified Context": {
+      "main": [
+        [
+          {
+            "node": "Customer DB Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Customer to Context": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Add RAG to Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Build Reply Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add RAG to Context": {
+      "main": [
+        [
+          {
+            "node": "Build Reply Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reply Output": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reply Agent": {
+      "main": [
+        [
+          {
+            "node": "Build Reply Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "availableInMCP": true
+  },
+  "versionId": "5438c0dd-54d3-4ac7-a081-ce93e4588734",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "qtPxKy9Bf98pXDQl",
+  "tags": []
+}

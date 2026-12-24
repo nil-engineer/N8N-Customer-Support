@@ -1,0 +1,224 @@
+{
+  "name": "Customer Support - Classifier Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.body }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        64,
+        304
+      ],
+      "id": "c9b21e12-7674-463e-a460-06cf317322e8",
+      "name": "Email Context",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "classify",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -160,
+        304
+      ],
+      "id": "5747efed-d2c7-420b-8ff9-d67ca324fb35",
+      "name": "Webhook - Classify",
+      "webhookId": "ba0b4ead-9c3f-473d-9f8d-90435e5d8cca"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify this support email \nFrom: {{ $json.email_from }}\nSubject: {{ $json.email_subject }}\nBody: {{ $json.email_body }}\nReturn JSON: \n{ \n  category: \"billing\"|\"technical\"|\"general\"|\"complaint\",\n  confidence: 0-1,\n  urgency: \"low\"|\"medium\"|\"high\",\n  reasoning: string\n}\n",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert customer support email classifier. Always respond with raw valid JSON only."
+        }
+      },
+      "id": "clf-agent",
+      "name": "Classification Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        304
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "id": "clf-chat-model",
+      "name": "Gemini Classifier",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        304,
+        512
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7r8fN8V0n6cnT7ri",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n\t\"category\": \"billing\",\n    \"confidence\": 0.94,\n    \"urgency\": \"high\",\n    \"reasoning\": \"Billing dispute\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        512
+      ],
+      "id": "5d587356-84c7-47a2-9dc8-d4f7ac17943b",
+      "name": "Classification Output Parser"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        304
+      ],
+      "id": "970ae16d-be07-4477-a228-7d2869f84913",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ {\n...$('Email Context').item.json,\ncategory: $json.output?.category || 'general',\nconfidence: $json.output?.confidence || 0,\nurgency: $json.output?.urgency || 'low',\nclassification_reasoning: $json.output?.reasoning || 'Classification failed - defaulting to general',\nparse_error: !$json.output\n\n}\n}}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        304
+      ],
+      "id": "9daf3bb3-88f5-473d-8f3a-c48e47c00e18",
+      "name": "Classifier Output",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 📋 Customer Support — Classifier Agent\n\n**Pattern:** Webhook trigger (HTTP POST)\n**Path:** `POST /webhook/v2/classify`\n\nReceives email context, classifies via Gemini 3.1 flash lite,\nresponds synchronously with classified JSON.\n\n**Test:**\n```\ncurl -X POST http://localhost:5678/webhook-test/classify \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"session_id\":\"t01\",\"email_from\":\"a@b.com\",\n       \"email_subject\":\"Billing\",\"email_body\":\"Wrong charge\"}'\n```",
+        "height": 468,
+        "width": 796,
+        "color": 4
+      },
+      "id": "2bec2ff0-227b-4aed-9989-e3e42f3f8b5a",
+      "name": "📋 V2 — Classifier Webhook",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        16
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Classify": {
+      "main": [
+        [
+          {
+            "node": "Email Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Context": {
+      "main": [
+        [
+          {
+            "node": "Classification Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classification Agent": {
+      "main": [
+        [
+          {
+            "node": "Classifier Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Classifier": {
+      "ai_languageModel": [
+        [
+          {
+            "index": 0,
+            "node": "Classification Agent",
+            "type": "ai_languageModel"
+          }
+        ]
+      ]
+    },
+    "Classification Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Classification Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier Output": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "availableInMCP": true
+  },
+  "versionId": "59549d41-4be1-472b-a5eb-f9b501ddba09",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "TqGLjuAyrqSwEbSN",
+  "tags": []
+}
